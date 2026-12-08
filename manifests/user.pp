@@ -30,15 +30,27 @@ define htpasswd::user (
     default:    { $enctype = '-m' }
   }
 
+  # Guardas: htpasswd -b reescribe el hash con una sal nueva en cada pasada.
+  # Solo se escribe si la contrasena no verifica (htpasswd -v) y solo se borra
+  # si el usuario esta en el fichero.
   case $ensure {
-    absent:     { $cmd = "htpasswd -b -D $file ${user}" }
-    present:    { $cmd = "htpasswd -b ${enctype} $file ${user} ${password}" }
-    default:    { $cmd = "htpasswd -b ${enctype} $file ${user} ${password}" }
+    absent:     {
+      $cmd    = "htpasswd -b -D $file ${user}"
+      $unless = undef
+      $onlyif = "grep -q '^${user}:' ${file}"
+    }
+    default:    {
+      $cmd    = "htpasswd -b ${enctype} $file ${user} ${password}"
+      $unless = "htpasswd -vb ${file} ${user} ${password}"
+      $onlyif = undef
+    }
   }
 
   exec {"manage_user_${name}":
     path    => '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
     command => $cmd,
+    unless  => $unless,
+    onlyif  => $onlyif,
     require => Htpasswd::File[$name],
   }
 }
